@@ -1,0 +1,30 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['EMAIL_DA_POLIANA@gmail.com'];
+    }
+
+    function isValidNewReview(r) {
+      return r.keys().hasOnly(['name', 'rating', 'text', 'status', 'createdAt'])
+        && r.keys().hasAll(['name', 'rating', 'text', 'status', 'createdAt'])
+        && r.status == 'pending'
+        && r.createdAt == request.time
+        && r.rating is int && r.rating >= 1 && r.rating <= 5
+        && r.text is string && r.text.size() >= 10 && r.text.size() <= 600
+        && r.name is string && r.name.size() <= 40;
+    }
+
+    match /reviews/{id} {
+      allow read: if resource.data.status == 'approved' || isAdmin();
+      allow create: if isValidNewReview(request.resource.data);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt'])
+        && request.resource.data.status in ['pending', 'approved', 'rejected'];
+      allow delete: if isAdmin();
+    }
+  }
+}
